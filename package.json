@@ -1,0 +1,25 @@
+{
+  "name": "sur-onlyoffice",
+  "version": "1.0.3",
+  "description": "文档",
+  "main": "dist/onlyoffice.umd.js",
+  "module": "dist/onlyoffice.es.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+     "dev": "vite",
+     "build": "vite build",
+     "preview": "vite preview"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.18"
+  },
+  "dependencies": {
+    "lodash": "^4.17.21"
+  },
+    "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.1",
+    "vite": "^7.1.2"
+  },
+  "author": "SURCODE",
+  "license": "ISC"
+}
