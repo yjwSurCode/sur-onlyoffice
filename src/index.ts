@@ -6,9 +6,13 @@
 // }
 
 
+// 测试
+// import { createApp } from 'vue'
+// import App from './App.vue'
+// createApp(App).mount('#app')
 
-import { createApp } from 'vue'
-import App from './package/onlyoffice.vue'
 
-createApp(App).mount('#app')
+
+import onlyoffice from "./package/onlyoffice.vue";
+export { onlyoffice };
 

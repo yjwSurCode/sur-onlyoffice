@@ -1,6 +1,6 @@
 {
   "name": "sur-onlyoffice",
-  "version": "1.0.3",
+  "version": "1.0.9",
   "description": "文档",
   "main": "dist/onlyoffice.umd.js",
   "module": "dist/onlyoffice.es.js",

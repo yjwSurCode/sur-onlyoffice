@@ -89,13 +89,34 @@ import { onMounted, onBeforeUnmount, ref } from 'vue'
 let editor: any = null
 const pluginReady = ref(false)
 
+
+const props = defineProps({
+  config: {
+    type: Object,
+    default: () => {}
+  },
+  documentServerUrl: {
+    type: String,
+    default: ''
+  },
+  onLoadComponentError: {
+    type: Object,
+    default: () => {}
+  },
+})
+
+console.log(props,'props',props?.documentServerUrl)
+
+if(!props?.documentServerUrl){
+  console.error('[ONLYOFFICE] documentServerUrl 不能为空')
+}
+
 // === 按你的环境修改 ===
-// const DOCUMENT_SERVER = 'http://192.168.1.103:9998'
-const DOCUMENT_SERVER = 'https://test.xuandou.vip:126'
-// const DOCUMENT_SERVER = 'https://prev.xuandou.vip:126'
-//const DOCUMENT_SERVER = 'http://222.187.11.98:8918'
-const DOCS_API = DOCUMENT_SERVER + '/web-apps/apps/api/documents/api.js'
-const FILE_URL = 'https://badges-1302420147.cos.ap-shanghai.myqcloud.com/test1.docx'
+const DOCUMENT_SERVER = props?.documentServerUrl || ''
+console.log(DOCUMENT_SERVER,'DOCUMENT_SERVER')  //'https://prev.xuandou.vip:126'
+const DOCS_API = ref('') 
+
+
 // https://badges-1302420147.cos.ap-shanghai.myqcloud.com/test1.docx
 // 插件 GUID（需与插件 config.json 一致）  
 //9.0.4-9ade76efaf7465c8db6be392804370a8
@@ -115,107 +136,73 @@ const FILE_URL = 'https://badges-1302420147.cos.ap-shanghai.myqcloud.com/test1.d
 const PLUGIN_GUID = 'asc.{91EAC419-EF8B-440C-A960-B451C7DF3A37}'
 const PLUGIN_CONF = DOCUMENT_SERVER + '/8.3.1-10ca0f5dd35a63800b6a3956f350bf95/sdkjs-plugins/example_extended_comments/config.json'
 
-
 //! 444
 // const PLUGIN_GUID = 'asc.{89643394-0F74-4297-9E0B-541A67F1E98C}'
 // const PLUGIN_CONF = DOCUMENT_SERVER + '/8.3.1-10ca0f5dd35a63800b6a3956f350bf95/sdkjs-plugins/example_add_comment_in_cell/config.json'
-
-
 
 //!  333 preview
 // const PLUGIN_GUID = 'asc.{91EAC419-EF8B-440C-A960-B451C7DF3A37}'
 // const PLUGIN_CONF = DOCUMENT_SERVER + '/8.3.3-903fa321b0e16c3ec855c98c81f29d78/sdkjs-plugins/example_extended_comments/config.json'
 
 
-
-// ---- 动态加载 api.js ----
+//!----step2 动态加载 api.js ----
 function loadDocsApi(): Promise<void> {
   return new Promise((resolve, reject) => {
     if ((window as any).DocsAPI) return resolve()
     const script = document.createElement('script')
-    script.src = DOCS_API
+    if (!DOCS_API.value) {
+      console.error('[ONLYOFFICE] documentServerUrl 不能为空')
+      return reject(new Error('[ONLYOFFICE] documentServerUrl 不能为空'))
+    }
+    console.log('DOCS_API',DOCS_API.value)
+    script.src = DOCS_API.value
     script.onload = () => resolve()
-    script.onerror = () => reject(new Error('加载 DocsAPI 失败：' + DOCS_API))
+    script.onerror = () => reject(new Error('加载 DocsAPI 失败：' + DOCS_API.value))
     document.head.appendChild(script)
   })
 }
 
-// ---- 命令发送：带队列 + 重试，确保等插件就绪 ----
-type Cmd = { cmd: string; payload: any }
-const queue: Cmd[] = []
-let flushTimer: number | null = null
 
-function serviceCommandSafe(cmd: string, payload: any) {
-  // 未加载好编辑器
-  if (!editor || typeof editor.serviceCommand !== 'function') {
-    console.warn('[ONLYOFFICE] editor/serviceCommand 未就绪，先入队：', cmd, payload)
-    queue.push({ cmd, payload })
-    return
-  }
-  // 插件未就绪：排队等待
-  if (!pluginReady.value) {
-    console.log('[ONLYOFFICE] 插件未就绪，先入队：', cmd, payload)
-    queue.push({ cmd, payload })
-    scheduleFlush()
-    return
-  }
-  try {
-      if (typeof editor.executeCommand === 'function') {
-        editor.executeCommand('focus');
-      }
-      // 让浏览器完成一次光标同步，然后再发命令
-      setTimeout(() => editor.serviceCommand(cmd, payload), 0);
-  } catch (e) {
-    console.error('[ONLYOFFICE] serviceCommand 调用失败：', e)
-  }
-}
 
-function scheduleFlush() {
-  if (flushTimer !== null) return
-  flushTimer = window.setInterval(() => {
-    if (!editor || typeof editor.serviceCommand !== 'function') return
-    if (!pluginReady.value) return
-    // 开始出队
-    while (queue.length) {
-      const { cmd, payload } = queue.shift()!
-      try {
-        console.log('[ONLYOFFICE] 发送排队指令：', cmd, payload)
-        editor.serviceCommand(cmd, payload)
-      } catch (e) {
-        console.error('[ONLYOFFICE] 队列指令发送失败：', cmd, e)
+function deepMerge(original, updates) {
+  const result = { ...original };
+  
+  for (const key in updates) {
+    if (updates.hasOwnProperty(key)) {
+      // 如果原对象有该属性且都是对象类型，则递归合并
+      if (
+        result.hasOwnProperty(key) &&
+        typeof result[key] === 'object' &&
+        result[key] !== null &&
+        !Array.isArray(result[key]) &&
+        typeof updates[key] === 'object' &&
+        updates[key] !== null &&
+        !Array.isArray(updates[key])
+      ) {
+        result[key] = deepMerge(result[key], updates[key]);
+      } else {
+        // 否则直接替换（包括数组和基本类型）
+        result[key] = updates[key];
       }
     }
-    if (flushTimer !== null) {
-      clearInterval(flushTimer)
-      flushTimer = null
-    }
-  }, 300)
+  }
+  
+  return result;
 }
 
-// ---- 创建编辑器 ----
-async function createEditor() {
-  await loadDocsApi()
-  // @ts-ignore
-  const DocsAPI = (window as any).DocsAPI
-
-  if (editor?.destroyEditor) editor.destroyEditor()
-  pluginReady.value = false
-
-  const cfg = {
+let cfg = {
     document: {
       fileType: 'docx',
       title: 'Demo.docx',
-      url: FILE_URL,
-      key: 'test-key',
-      permissions: { edit: true }
+      url: 'https://badges-1302420147.cos.ap-shanghai.myqcloud.com/test1.docx',
+      key: '',
+      // permissions: { edit: true }
     },
     documentType: 'word',
     editorConfig: {
       lang: 'zh-CN',
-      mode: 'edit',
-      user: { id: 'u1', name: 'Tester' },
       plugins: {
-        //!
+        //!!!!!
         autostart: [PLUGIN_GUID],
         pluginsData: [{ url: PLUGIN_CONF + '?v=2.0.' + Date.now() }] // 强刷缓存
     },
@@ -229,22 +216,17 @@ async function createEditor() {
       onDocumentReady: () => {
         console.log('[ONLYOFFICE] 文档已就绪')
         // 有些插件会很快 ready，这里安排一次队列尝试
-        autoOpenPluginSidePanel();
-        scheduleFlush();
-
-        console.log('window.Asc.plugin1',window?.Asc?.plugin)
-
-        setTimeout(()=>{
-         console.log('window.Asc.plugin2',window)
-         console.log('window.Asc.plugin3-editor',editor.serviceCommand)
-
-         editor.serviceCommand('event_onAddComment', {id:111})
-
-         
-        },2000)
+        // autoOpenPluginSidePanel();
+        // scheduleFlush();
+        // setTimeout(()=>{
+        //  console.log('window.Asc.plugin2',window)
+        //  console.log('window.Asc.plugin3-editor',editor.serviceCommand)
+        //  editor.serviceCommand('event_onAddComment', {id:111})
+        // },1000)
       },
       onInfo: (e: any) => {
-         const msg = e?.data;
+        return
+        const msg = e?.data;
         console.log('[ONLYOFFICE] Info 事件：', e.data)
         if (!e) return
         if (msg?.command === 'openPlugin') {
@@ -310,31 +292,132 @@ async function createEditor() {
     }
   }
 
-  editor = new DocsAPI.DocEditor('editor', cfg)
 
-
-  window.addEventListener('message', (event) => {
-  // 安全检查：验证消息来源
-  // if (event.origin !== 'https://iframe-domain.com') return;
-
-
-  console.log(event,'event123')
-  
+  //! 使用标志确保监听器只注册一次
+let messageListenerRegistered = ref(false);
+const messageHandler = (event) => {
+  // 您的业务逻辑...
   if (event.data.eventType === 'customEventReplay') {
-    console.info(event,'DDD1')
+    console.info(event,'DDD11')
   }
 
   if (event.data.eventType === 'customEventCommon') {
-    console.info(event,'DDD2')
+    console.info(event,'DDD22')
   }
-});
+};
+
+
+//! ---- step1 创建编辑器 ----
+async function createEditor() {
+
+  if (!props.documentServerUrl) {
+    console.error('[ONLYOFFICE] documentServerUrl 不能为空')
+    return
+  }else{
+    DOCS_API.value = props.documentServerUrl + '/web-apps/apps/api/documents/api.js'
+  }
+
+  await loadDocsApi().then(() => {
+    console.log('[ONLYOFFICE] 加载 DocsAPI 成功')
+  }).catch((e) => {
+    console.error('[ONLYOFFICE] 加载 DocsAPI 失败：', e)
+    return
+  })
+
+  // @ts-ignore
+  const DocsAPI = (window as any).DocsAPI
+
+  if (editor?.destroyEditor) editor.destroyEditor()
+  pluginReady.value = false
+
+  if(props.config){
+    cfg =  deepMerge(cfg, props.config);
+  }
+  console.log('cfg',cfg)
+  editor = new DocsAPI.DocEditor('editor', cfg)
+
 }
+
+onMounted(async() =>{
+
+  await createEditor()
+
+  if (!messageListenerRegistered.value) {
+      window.addEventListener('message', messageHandler);
+      messageListenerRegistered.value = true;
+      console.log('✅ 消息监听器已注册');
+    } else {
+      console.warn('⚠️ 消息监听器已存在，跳过重复注册');
+    }
+
+})
+
+onBeforeUnmount(() => {
+  if (editor?.destroyEditor) editor.destroyEditor()
+  if (flushTimer !== null) clearInterval(flushTimer)
+})
+
+//!  END!!!!!!!!!!!!!!END
+
+// ---- 命令发送：带队列 + 重试，确保等插件就绪 ----
+type Cmd = { cmd: string; payload: any }
+const queue: Cmd[] = []
+let flushTimer: number | null = null
+
+function serviceCommandSafe(cmd: string, payload: any) {
+  // 未加载好编辑器
+  if (!editor || typeof editor.serviceCommand !== 'function') {
+    console.warn('[ONLYOFFICE] editor/serviceCommand 未就绪，先入队：', cmd, payload)
+    queue.push({ cmd, payload })
+    return
+  }
+  // 插件未就绪：排队等待
+  if (!pluginReady.value) {
+    console.log('[ONLYOFFICE] 插件未就绪，先入队：', cmd, payload)
+    queue.push({ cmd, payload })
+    scheduleFlush()
+    return
+  }
+  try {
+      if (typeof editor.executeCommand === 'function') {
+        editor.executeCommand('focus');
+      }
+      // 让浏览器完成一次光标同步，然后再发命令
+      setTimeout(() => editor.serviceCommand(cmd, payload), 0);
+  } catch (e) {
+    console.error('[ONLYOFFICE] serviceCommand 调用失败：', e)
+  }
+}
+
+function scheduleFlush() {
+  if (flushTimer !== null) return
+  flushTimer = window.setInterval(() => {
+    if (!editor || typeof editor.serviceCommand !== 'function') return
+    if (!pluginReady.value) return
+    // 开始出队
+    while (queue.length) {
+      const { cmd, payload } = queue.shift()!
+      try {
+        console.log('[ONLYOFFICE] 发送排队指令：', cmd, payload)
+        editor.serviceCommand(cmd, payload)
+      } catch (e) {
+        console.error('[ONLYOFFICE] 队列指令发送失败：', cmd, e)
+      }
+    }
+    if (flushTimer !== null) {
+      clearInterval(flushTimer)
+      flushTimer = null
+    }
+  }, 300)
+}
+
+
 
 function autoOpenPluginSidePanel() {
   try {
     editor.executeCommand && editor.executeCommand('focus');
 
-    console.log('123autoOpenPluginSidePanel',editor)
+    console.log('autoOpenPluginSidePanel',editor)
 
     // 先收起左侧面板
     // editor.frame?.contentWindow?.Common?.UI?.SidePanel?.hide?.();
@@ -380,7 +463,6 @@ function insertLink() {
     json:{name:'gm'}
   });
 }
-
 // ---- WordArt 相关功能 ----
 function insertCustomWordArt() {
   // 自定义 WordArt 参数
@@ -400,14 +482,12 @@ function insertCustomWordArt() {
     rotation: 0
   });
 }
-
 function insertClassicWordArt() {
   serviceCommandSafe('insertPresetWordArt', {
     preset: 'classic',
     text: 'CLASSIC'
   });
 }
-
 function insertModernWordArt() {
   serviceCommandSafe('insertPresetWordArt', {
     preset: 'modern',
@@ -1139,11 +1219,11 @@ function handleBindingClicked(data: any) {
 }
 
 
-onMounted(() => createEditor())
-onBeforeUnmount(() => {
-  if (editor?.destroyEditor) editor.destroyEditor()
-  if (flushTimer !== null) clearInterval(flushTimer)
-})
+
+
+
+
+
 </script>
 
 <style>
